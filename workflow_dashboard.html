@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>周报自动化工作流程 · Report Automation Pipeline</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+
+  :root {
+    --bg: #0a0e14;
+    --surface: #131820;
+    --surface2: #1a1f2e;
+    --border: #252d3a;
+    --cyan: #00e5ff;
+    --cyan-dim: #00e5ff33;
+    --green: #00ff88;
+    --green-dim: #00ff8833;
+    --amber: #ffb300;
+    --amber-dim: #ffb30033;
+    --red: #ff3d4f;
+    --red-dim: #ff3d4f33;
+    --purple: #b388ff;
+    --purple-dim: #b388ff33;
+    --blue: #448aff;
+    --text: #c8ccd4;
+    --text-dim: #6b7280;
+    --text-bright: #e8eaed;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+    --font-sans: 'Noto Sans SC', 'Segoe UI', system-ui, sans-serif;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,.03) 2px, rgba(0,0,0,.03) 4px);
+    pointer-events: none;
+    z-index: 9999;
+    opacity: .3;
+  }
+
+  .container { max-width: 1400px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* Header */
+  .header {
+    padding: 80px 0 60px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+  .header::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 50%; transform: translateX(-50%);
+    width: 60%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+  }
+  .header .badge {
+    display: inline-block;
+    padding: 4px 16px;
+    border: 1px solid var(--cyan);
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--cyan);
+    letter-spacing: 2px;
+    margin-bottom: 24px;
+  }
+  .header h1 {
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 700;
+    color: var(--text-bright);
+    letter-spacing: -1px;
+    margin-bottom: 12px;
+  }
+  .header h1 span { color: var(--cyan); }
+  .header .subtitle {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  /* Section titles */
+  .section-title {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--cyan);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin: 64px 0 32px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .section-title::before {
+    content: '>';
+    color: var(--green);
+    font-weight: 700;
+  }
+
+  /* Pipeline */
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0;
+    margin: 40px 0;
+    position: relative;
+  }
+  @media (max-width: 1100px) {
+    .pipeline { grid-template-columns: 1fr; gap: 16px; }
+  }
+
+  .pipeline-step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 28px 20px;
+    position: relative;
+    transition: all .3s;
+  }
+  .pipeline-step:hover {
+    border-color: var(--cyan);
+    box-shadow: 0 0 20px var(--cyan-dim);
+    transform: translateY(-2px);
+  }
+  .pipeline-step .step-num {
+    font-family: var(--font-mono);
+    font-size: 48px;
+    font-weight: 700;
+    color: var(--cyan-dim);
+    position: absolute;
+    top: 12px;
+    right: 16px;
+  }
+  .pipeline-step h3 {
+    font-size: 15px;
+    color: var(--text-bright);
+    margin-bottom: 8px;
+    padding-right: 40px;
+  }
+  .pipeline-step .step-icon {
+    font-size: 24px;
+    margin-bottom: 12px;
+  }
+  .pipeline-step .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 12px;
+  }
+  .pipeline-step .tag {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 2px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+  .pipeline-step .tag.green { border-color: var(--green); color: var(--green); }
+  .pipeline-step .tag.amber { border-color: var(--amber); color: var(--amber); }
+  .pipeline-step .tag.cyan { border-color: var(--cyan); color: var(--cyan); }
+
+  /* Arrows between pipeline steps */
+  .pipeline-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cyan);
+    font-family: var(--font-mono);
+    font-size: 20px;
+  }
+  @media (max-width: 1100px) {
+    .pipeline-arrow { transform: rotate(90deg); }
+  }
+
+  /* Detail cards */
+  .detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    gap: 20px;
+    margin: 32px 0;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .card-header .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .dot.cyan { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .dot.green { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+  .dot.red { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  .dot.purple { background: var(--purple); box-shadow: 0 0 8px var(--purple); }
+  .card-body { padding: 20px; }
+  .card-body ul {
+    list-style: none;
+    padding: 0;
+  }
+  .card-body li {
+    padding: 6px 0;
+    font-size: 14px;
+    border-bottom: 1px solid rgba(255,255,255,.03);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .card-body li::before {
+    content: '›';
+    color: var(--cyan);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  /* Code block */
+  .code-block {
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 20px 24px;
+    margin: 16px 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.8;
+    overflow-x: auto;
+    position: relative;
+  }
+  .code-block::before {
+    content: 'CODE';
+    position: absolute;
+    top: -10px;
+    left: 16px;
+    background: var(--surface);
+    padding: 2px 12px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--green);
+    border: 1px solid var(--border);
+  }
+  .code-block .comment { color: #5c6370; }
+  .code-block .keyword { color: #c678dd; }
+  .code-block .string { color: #98c379; }
+  .code-block .func { color: #61afef; }
+  .code-block .var { color: #e5c07b; }
+  .code-block .op { color: #56b6c2; }
+
+  /* Table */
+  .table-wrap {
+    overflow-x: auto;
+    margin: 16px 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th {
+    background: var(--surface2);
+    padding: 12px 16px;
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--cyan);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(255,255,255,.03);
+  }
+  tr:hover td { background: rgba(0,229,255,.02); }
+  .td-check { color: var(--green); }
+  .td-warn { color: var(--amber); }
+  .td-rule { color: var(--cyan); font-family: var(--font-mono); font-size: 12px; }
+
+  /* Rule box */
+  .rule-box {
+    border-left: 3px solid var(--red);
+    background: var(--red-dim);
+    padding: 12px 16px;
+    margin: 12px 0;
+    font-size: 13px;
+    border-radius: 0 4px 4px 0;
+  }
+  .rule-box.do {
+    border-left-color: var(--green);
+    background: var(--green-dim);
+  }
+  .rule-box .rule-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+
+  /* Stats row */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin: 32px 0;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 24px;
+    text-align: center;
+    border-radius: 4px;
+  }
+  .stat .value {
+    font-family: var(--font-mono);
+    font-size: 36px;
+    font-weight: 700;
+    color: var(--cyan);
+  }
+  .stat .label {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-top: 4px;
+    letter-spacing: 1px;
+  }
+
+  /* Flow diagram */
+  .flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    align-items: center;
+    justify-content: center;
+    margin: 32px 0;
+    padding: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+  .flow-node {
+    padding: 16px 24px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    text-align: center;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .flow-node.active { border-color: var(--cyan); color: var(--cyan); }
+  .flow-arrow {
+    padding: 0 12px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    padding: 60px 0;
+    border-top: 1px solid var(--border);
+    margin-top: 60px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  /* Glow pulse animation */
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 5px var(--cyan-dim); }
+    50% { box-shadow: 0 0 20px var(--cyan-dim), 0 0 40px var(--cyan-dim); }
+  }
+  .pulse { animation: pulse 3s ease-in-out infinite; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 0; margin: 20px 0; border-bottom: 1px solid var(--border); }
+  .tab {
+    padding: 10px 20px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    background: none;
+    border: none;
+    cursor: pointer;
+    letter-spacing: 1px;
+    border-bottom: 2px solid transparent;
+    transition: all .2s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--cyan); border-bottom-color: var(--cyan); }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- ===== HEADER ===== -->
+  <header class="header">
+    <div class="badge">SYS.PIPELINE v2.0</div>
+    <h1>周报自动化工作流 <span>//</span> Report Automation</h1>
+    <p class="subtitle">DATA → ANALYSIS → DRAFT → FORMAT → DEPLOY</p>
+  </header>
+
+  <!-- ===== STATS ===== -->
+  <div class="stats">
+    <div class="stat"><div class="value">5</div><div class="label">Pipeline Stages</div></div>
+    <div class="stat"><div class="value">7d</div><div class="label">News Freshness Window</div></div>
+    <div class="stat"><div class="value">3</div><div class="label">Output Parts</div></div>
+    <div class="stat"><div class="value">~12K</div><div class="label">Characters / Report</div></div>
+    <div class="stat"><div class="value">.docx</div><div class="label">Final Format</div></div>
+    <div class="stat"><div class="value">GB/T 7714</div><div class="label">Citation Standard</div></div>
+  </div>
+
+  <!-- ===== PIPELINE OVERVIEW ===== -->
+  <div class="section-title">Pipeline Architecture</div>
+
+  <div class="pipeline">
+    <div class="pipeline-step">
+      <div class="step-num">01</div>
+      <div class="step-icon">🔍</div>
+      <h3>新闻素材搜集</h3>
+      <p style="font-size:13px;color:var(--text-dim)">News Collection</p>
+      <div class="tags">
+        <span class="tag green">7天窗口</span>
+        <span class="tag cyan">5级来源</span>
+        <span class="tag amber">官方可信</span>
+      </div>
+    </div>
+
+    <div class="pipeline-step">
+      <div class="step-num">02</div>
+      <div class="step-icon">📝</div>
+      <h3>新闻分析与撰写</h3>
+      <p style="font-size:13px;color:var(--text-dim)">Analysis & Drafting</p>
+      <div class="tags">
+        <span class="tag green">3维分析</span>
+        <span class="tag cyan">模板化</span>
+        <span class="tag amber">Word脚注</span>
+      </div>
+    </div>
+
+    <div class="pipeline-step">
+      <div class="step-num">03</div>
+      <div class="step-icon">🌐</div>
+      <h3>会议讯息整理</h3>
+      <p style="font-size:13px;color:var(--text-dim)">Conference Collection</p>
+      <div class="tags">
+        <span class="tag green">一带一路/五眼</span>
+        <span class="tag cyan">中国参与方</span>
+        <span class="tag amber">4-6条</span>
+      </div>
+    </div>
+
+    <div class="pipeline-step">
+      <div class="step-num">04</div>
+      <div class="step-icon">📚</div>
+      <h3>学术文章摘要</h3>
+      <p style="font-size:13px;color:var(--text-dim)">Article Summaries</p>
+      <div class="tags">
+        <span class="tag green">3中+1英</span>
+        <span class="tag cyan">顶刊优先</span>
+        <span class="tag amber">经济/管理类</span>
+      </div>
+    </div>
+
+    <div class="pipeline-step">
+      <div class="step-num">05</div>
+      <div class="step-icon">⚙️</div>
+      <h3>排版与格式</h3>
+      <p style="font-size:13px;color:var(--text-dim)">Format & Export</p>
+      <div class="tags">
+        <span class="tag green">.docx</span>
+        <span class="tag cyan">Word COM</span>
+        <span class="tag amber">中""引号</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DETAIL: STAGE 1 ===== -->
+  <div class="section-title">Stage 01 &nbsp;·&nbsp; 新闻素材搜集</div>
+  <div class="detail-grid">
+    <div class="card">
+      <div class="card-header"><span class="dot cyan"></span> SOURCE PRIORITY QUEUE</div>
+      <div class="card-body">
+        <table>
+          <tr><th>PRI</th><th>来源</th><th>说明</th></tr>
+          <tr><td style="color:var(--red);font-weight:700">1</td><td>美国国会 congress.gov</td><td>涉华法案、听证会、决议</td></tr>
+          <tr><td style="color:var(--amber);font-weight:700">2</td><td>英国议会 parliament.uk</td><td>涉华辩论、报告</td></tr>
+          <tr><td>3</td><td>欧盟/法/日官方涉华</td><td>欧盟公报、法国外交部、日本外务省</td></tr>
+          <tr><td>4</td><td>港澳及周边国家</td><td>韩、朝、东南亚、港澳台</td></tr>
+          <tr><td>5</td><td>可信媒体</td><td>新华社、China Daily、BBC、CNN</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot green"></span> FILTER RULES</div>
+      <div class="card-body">
+        <ul>
+          <li>所有新闻必须与中国有密切联系</li>
+          <li>每条需有官方可信来源（禁止今日头条等）</li>
+          <li>时间限定 <strong style="color:var(--cyan)">7天内</strong>（基准日向前推）</li>
+          <li>区分"负面新闻"与"正面新闻"</li>
+          <li>负面 2-3 条 + 正面 2-3 条</li>
+          <li>每条附来源链接</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DETAIL: STAGE 2 ===== -->
+  <div class="section-title">Stage 02 &nbsp;·&nbsp; 新闻分析与撰写</div>
+
+  <div class="detail-grid">
+    <div class="card">
+      <div class="card-header"><span class="dot amber"></span> ANALYSIS TEMPLATE</div>
+      <div class="card-body">
+        <div class="code-block">
+<span class="comment">// 每条新闻分析模板</span>
+<span class="keyword">标题</span>: <span class="string">概括新闻核心内容</span>
+
+[日期]，[事件描述]。
+
+对此事件分析如下：
+<span class="func">首先</span>，[维度1分析]。
+<span class="func">其次</span>，[维度2分析]。
+<span class="func">再次/最后</span>，[维度3分析]。
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot purple"></span> ANALYSIS DIMENSIONS</div>
+      <div class="card-body">
+        <ul>
+          <li><strong>政治/外交</strong> — 对中美/中欧/中日关系影响</li>
+          <li><strong>经济/贸易</strong> — 对中国产业、企业具体影响</li>
+          <li><strong>国际规则</strong> — WTO规则、国际法符合性</li>
+          <li><strong>安全维度</strong> — 国家安全、地区稳定</li>
+          <li><strong>产业链/科技</strong> — 供应链、技术封锁与突破</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot green"></span> FORMAT RULES</div>
+      <div class="card-body">
+        <div class="rule-box do">
+          <div class="rule-label">✅ DO</div>
+          <div>引用来源使用 Word「插入 → 脚注」显示在页面底部</div>
+        </div>
+        <div class="rule-box">
+          <div class="rule-label">❌ DON'T</div>
+          <div>禁止在正文中直接写"参见…"或在文末放参考文献列表</div>
+        </div>
+        <div class="rule-box">
+          <div class="rule-label">❌ DON'T</div>
+          <div>删除英文原名括号：宇树科技✓ 非 宇树科技(Unitree)</div>
+        </div>
+        <div class="rule-box do">
+          <div class="rule-label">✅ DO</div>
+          <div>全文中""（U+201C/U+201D），禁英""（U+0022）</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DETAIL: STAGE 3 ===== -->
+  <div class="section-title">Stage 03 &nbsp;·&nbsp; 会议讯息搜集与整理</div>
+  <div class="detail-grid">
+    <div class="card">
+      <div class="card-header"><span class="dot cyan"></span> SELECTION MATRIX (8 Rules)</div>
+      <div class="card-body">
+        <table>
+          <tr><th>#</th><th>标准</th><th>说明</th></tr>
+          <tr><td class="td-check">1</td><td>中国直接参与</td><td><strong>必须是直接参与方</strong>（成员国/主办方/受邀发言），不可仅因"涉华"入选</td></tr>
+          <tr><td>2</td><td>地域优先</td><td>一带一路国家和五眼联盟国家</td></tr>
+          <tr><td>3</td><td>地域扩展</td><td>非洲、香港、澳门等地区亦可</td></tr>
+          <tr><td class="td-warn">4</td><td>避免中国境内</td><td>尽量不选中国境内（含大陆和澳门）</td></tr>
+          <tr><td class="td-warn">5</td><td>避免与P1重复</td><td>Part 1 风险研判中已分析的会议不重复出现</td></tr>
+          <tr><td>6</td><td>主题范围</td><td>政治、经济、法律、文化、社会</td></tr>
+          <tr><td>7</td><td>时间</td><td>7天内通知或近期召开</td></tr>
+          <tr><td>8</td><td>数量</td><td>4-6条，覆盖≥3个区域</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot amber"></span> SPEAKER FORMAT</div>
+      <div class="card-body">
+        <p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">每个发言人独立成段，格式示例：</p>
+        <div class="code-block" style="margin:0">
+<span class="string">"中国驻肯尼亚大使郭海燕在开幕式上致辞表示，</span>
+<span class="string">在中非合作论坛框架下，农业现代化已成为中非</span>
+<span class="string">互利合作的重要领域。"</span>
+
+<span class="string">"非洲绿色联盟副主席哈马迪·博加在发言中强调，</span>
+<span class="string">中非合作有助于建设更具韧性的粮食体系。"</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DETAIL: STAGE 4 ===== -->
+  <div class="section-title">Stage 04 &nbsp;·&nbsp; 学术文章搜集与摘要</div>
+  <div class="detail-grid">
+    <div class="card">
+      <div class="card-header"><span class="dot purple"></span> ARTICLE REQUIREMENTS</div>
+      <div class="card-body">
+        <table>
+          <tr><th>参数</th><th>值</th></tr>
+          <tr><td>中文文章</td><td class="td-rule">3 篇</td></tr>
+          <tr><td>外文文章</td><td class="td-rule">1 篇（SSCI）</td></tr>
+          <tr><td>主题</td><td>数据 / 数据要素 / 数据资产</td></tr>
+          <tr><td>期刊级别</td><td>经济/工商管理类顶刊优先</td></tr>
+          <tr><td style="color:var(--red)">禁止</td><td>法学类期刊</td></tr>
+          <tr><td>时效</td><td>7天内发表/上线通知</td></tr>
+          <tr><td>引用标准</td><td class="td-rule">GB/T 7714-2015</td></tr>
+          <tr><td>脚注</td><td>第三部分不加脚注</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot green"></span> TOP JOURNAL POOL</div>
+      <div class="card-body">
+        <p style="font-size:12px;color:var(--text-dim);margin-bottom:8px">中文经济/管理类顶刊：</p>
+        <div class="tags" style="margin-bottom:12px">
+          <span class="tag green">经济研究</span>
+          <span class="tag green">管理世界</span>
+          <span class="tag green">世界经济</span>
+          <span class="tag green">经济学(季刊)</span>
+          <span class="tag green">中国工业经济</span>
+          <span class="tag green">中国社会科学</span>
+        </div>
+        <p style="font-size:12px;color:var(--text-dim);margin-bottom:8px">外文SSCI经济/管理类：</p>
+        <div class="tags">
+          <span class="tag cyan">Energy Economics</span>
+          <span class="tag cyan">Applied Economics</span>
+          <span class="tag cyan">J. Financial Economics</span>
+          <span class="tag cyan">Management Science</span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot cyan"></span> CITATION FORMAT (GB/T 7714)</div>
+      <div class="card-body">
+        <div class="code-block" style="margin:0">
+<span class="comment">// 中文期刊</span>
+<span class="var">作者1</span>, <span class="var">作者2</span>. <span class="string">题名</span>[J]. 刊名, 年, 卷(期): 页.
+
+<span class="comment">// 英文期刊</span>
+<span class="var">Author1 X</span>, <span class="var">Author2 Y</span>. <span class="string">Title</span>[J]. Journal, Year, Vol: Pages.
+
+<span class="comment">// 示例</span>
+林垚, 刘元春, 周婷. 全国一体化数据市场构建
+与中国经济增长[J]. 管理世界, 2026(4): 1-22.
+
+Zhang H, Ma W. The digital shock absorber[J].
+Applied Economics, 2026. DOI: 10.1080/...
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DETAIL: STAGE 5 ===== -->
+  <div class="section-title">Stage 05 &nbsp;·&nbsp; 排版与格式</div>
+  <div class="detail-grid">
+    <div class="card">
+      <div class="card-header"><span class="dot green"></span> OUTPUT SPEC</div>
+      <div class="card-body">
+        <ul>
+          <li>格式：<strong>.docx</strong>（Word 2007+, FileFormat=16）</li>
+          <li>基于 <strong>周报1.doc</strong> 模板（保留页眉页脚/样式）</li>
+          <li>正文：中文<strong>宋体</strong> + 英文/数字 <strong>Times New Roman</strong></li>
+          <li>标题：一、(一)、1. 三级层次</li>
+          <li>脚注：Word「插入→脚注」页面底部</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot red"></span> COM TECHNICAL NOTE</div>
+      <div class="card-body">
+        <div class="rule-box">
+          <div class="rule-label">❌ BROKEN — Text 参数不支持中文</div>
+          <div class="code-block" style="margin:8px 0 0;font-size:11px"><span class="keyword">doc</span>.<span class="func">Footnotes</span>.<span class="func">Add</span>(range, <span class="var">Text</span>=fn_text)</div>
+          <div style="font-size:11px;color:var(--red);margin-top:4px">→ 脚注内容为空</div>
+        </div>
+        <div class="rule-box do" style="margin-top:12px">
+          <div class="rule-label">✅ CORRECT</div>
+          <div class="code-block" style="margin:8px 0 0;font-size:11px"><span class="var">fn</span> = <span class="keyword">doc</span>.<span class="func">Footnotes</span>.<span class="func">Add</span>(range)<br><span class="var">fn</span>.<span class="var">Range</span>.<span class="var">Text</span> = fn_text</div>
+          <div style="font-size:11px;color:var(--green);margin-top:4px">→ 中文脚注正确写入</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot amber"></span> QUALITY GATES</div>
+      <div class="card-body">
+        <table>
+          <tr><th>检查项</th><th>标准</th></tr>
+          <tr><td>时效性</td><td class="td-check">7天内</td></tr>
+          <tr><td>来源可信</td><td class="td-check">官方可信媒体</td></tr>
+          <tr><td>涉华关联</td><td class="td-check">P1每条与中国直接相关</td></tr>
+          <tr><td>中国参与</td><td class="td-check">P2每条中国直接参与方</td></tr>
+          <tr><td>分析深度</td><td class="td-check">≥3维度/条</td></tr>
+          <tr><td>会议地域</td><td class="td-check">优先BRI/五眼，不选中国境内</td></tr>
+          <tr><td>P1/P2不重复</td><td class="td-check">P2会议≠P1风险研判</td></tr>
+          <tr><td>文章期刊</td><td class="td-check">经济/管理类顶刊，不含法学</td></tr>
+          <tr><td>引用格式</td><td class="td-rule">GB/T 7714；P3不脚注</td></tr>
+          <tr><td>引号规范</td><td class="td-rule">全文中"" U+201C/D</td></tr>
+          <tr><td>发言人分段</td><td class="td-check">每人独立成段</td></tr>
+          <tr><td>输出格式</td><td class="td-rule">.docx，模板生成</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== AUTOMATION SCRIPT FLOW ===== -->
+  <div class="section-title">Automation Script Architecture</div>
+
+  <div class="flow">
+    <div class="flow-node active">周报1.doc<br><small>模板</small></div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-node">shutil.copy2<br><small>复制模板</small></div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-node">Content.Delete<br><small>清空正文</small></div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-node">Range.Text<br><small>插入草稿</small></div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-node active">Font Config<br><small>宋体+Times</small></div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-node">Footnotes.Add<br><small>插入脚注</small></div>
+    <span class="flow-arrow">→</span>
+    <div class="flow-node active">SaveAs2<br><small>.docx 输出</small></div>
+  </div>
+
+  <!-- ===== TECH STACK ===== -->
+  <div class="section-title">Tech Stack</div>
+  <div class="detail-grid">
+    <div class="card">
+      <div class="card-header"><span class="dot cyan"></span> RUNTIME</div>
+      <div class="card-body">
+        <table>
+          <tr><th>组件</th><th>技术</th></tr>
+          <tr><td>语言</td><td class="td-rule">Python 3.11</td></tr>
+          <tr><td>COM桥接</td><td class="td-rule">win32com.client</td></tr>
+          <tr><td>Word引擎</td><td class="td-rule">Microsoft Word COM</td></tr>
+          <tr><td>模板</td><td class="td-rule">周报1.doc (legacy)</td></tr>
+          <tr><td>输出</td><td class="td-rule">.docx (Office Open XML)</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot green"></span> SCRIPT STRUCTURE</div>
+      <div class="card-body">
+        <div class="code-block" style="margin:0;font-size:11px">
+<span class="comment"># generate_docx_full.py</span>
+<span class="keyword">import</span> win32com.client, pythoncom, shutil
+
+<span class="comment"># 1. 复制模板</span>
+shutil.copy2(<span class="string">'周报1.doc'</span>, out_docx)
+
+<span class="comment"># 2. 读取草稿文本</span>
+<span class="keyword">with</span> <span class="func">open</span>(<span class="string">'草稿.txt'</span>) <span class="keyword">as</span> f:
+    draft = f.read()
+
+<span class="comment"># 3. Word COM 操作</span>
+<span class="var">word</span> = win32com.client.<span class="func">Dispatch</span>(<span class="string">'Word.Application'</span>)
+<span class="var">doc</span> = <span class="var">word</span>.Documents.<span class="func">Open</span>(out_docx)
+<span class="var">doc</span>.Content.<span class="func">Delete</span>()     <span class="comment">// 清空模板</span>
+<span class="var">doc</span>.Range(0,0).Text = draft <span class="comment">// 插入内容</span>
+
+<span class="comment"># 4. 字体 & 脚注</span>
+<span class="var">doc</span>.Styles(<span class="string">'正文'</span>).Font.NameFarEast = <span class="string">'宋体'</span>
+<span class="var">fn</span> = <span class="var">doc</span>.Footnotes.<span class="func">Add</span>(range)
+<span class="var">fn</span>.Range.Text = fn_text   <span class="comment">// ← 中文正确路径</span>
+
+<span class="comment"># 5. 保存为 .docx</span>
+<span class="var">doc</span>.<span class="func">SaveAs2</span>(out_docx, FileFormat=16)
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LESSONS LEARNED ===== -->
+  <div class="section-title">Critical Lessons Learned</div>
+  <div class="detail-grid">
+    <div class="card">
+      <div class="card-header"><span class="dot red"></span> BLOCKERS & FIXES</div>
+      <div class="card-body">
+        <table>
+          <tr><th>问题</th><th>根因</th><th>修复</th></tr>
+          <tr>
+            <td>脚注中文空白</td>
+            <td class="td-warn">Text= 参数不支持中文</td>
+            <td class="td-check">fn.Range.Text =</td>
+          </tr>
+          <tr>
+            <td>引号不规范</td>
+            <td class="td-warn">英文 U+0022 直引号</td>
+            <td class="td-check">替换为中"" U+201C/D</td>
+          </tr>
+          <tr>
+            <td>会议违规入选</td>
+            <td class="td-warn">中国境内/非直接参与方</td>
+            <td class="td-check">新增2条筛选标准</td>
+          </tr>
+          <tr>
+            <td>P1/P2重复</td>
+            <td class="td-warn">G7同时在两Part出现</td>
+            <td class="td-check">互斥检查规则</td>
+          </tr>
+          <tr>
+            <td>法学文章误选</td>
+            <td class="td-warn">期刊类别未限定</td>
+            <td class="td-check">限定经济/管理类</td>
+          </tr>
+          <tr>
+            <td>win32com缓存损坏</td>
+            <td class="td-warn">gen_py 缓存冲突</td>
+            <td class="td-check">rm -rf gen_py/3.11</td>
+          </tr>
+          <tr>
+            <td>Word.Quit() 报错</td>
+            <td class="td-warn">COM断开时序问题</td>
+            <td class="td-check">无害，文件已保存</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="dot amber"></span> WORKFLOW EVOLUTION</div>
+      <div class="card-body">
+        <table>
+          <tr><th>版本</th><th>变更</th></tr>
+          <tr><td>v1.0</td><td>初始5步流程，.doc输出</td></tr>
+          <tr><td>v1.1</td><td>新增括号规范、脚注格式</td></tr>
+          <tr><td>v2.0</td><td>.doc升级为.docx</td></tr>
+          <tr><td>v2.1</td><td>P2新增中国参与方/避免P1重复/非洲港澳扩展 3标准</td></tr>
+          <tr><td>v2.2</td><td>P2发言人独立成段格式、脚注禁止文末列表</td></tr>
+          <tr><td>v2.3</td><td>P3引用GB/T 7714、无脚注</td></tr>
+          <tr><td>v2.4</td><td>P3禁法学类期刊、全文中文引号规范</td></tr>
+          <tr><td>v3.0</td><td>P3外文窗口内发表(6.14)、脚注COM修复</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CONFIRMED PARAMETERS ===== -->
+  <div class="section-title">Confirmed Runtime Parameters</div>
+  <div class="table-wrap">
+    <table>
+      <tr><th>参数</th><th>值</th><th>确认日期</th></tr>
+      <tr><td>时间范围</td><td class="td-rule">每次制作前询问基准日，向前推7天</td><td>—</td></tr>
+      <tr><td>侧重点</td><td>侧重美国等具有较强国际影响力的国家</td><td>—</td></tr>
+      <tr><td>篇幅控制</td><td>与模板一致（约10,000-15,000字）</td><td>—</td></tr>
+      <tr><td>输出格式</td><td class="td-rule">.docx</td><td>2026/6/20</td></tr>
+      <tr><td>引用方式</td><td class="td-rule">Word脚注（P1+P2）+ GB/T 7714文内（P3）</td><td>2026/6/20</td></tr>
+      <tr><td>发言人格式</td><td class="td-rule">每人独立成段，"身份+姓名+场合+表示/指出，+内容"</td><td>2026/6/20</td></tr>
+      <tr><td>COM脚注</td><td class="td-rule">fn.Range.Text = 赋值；不可用 Text= 参数</td><td>2026/6/20</td></tr>
+      <tr><td>引号规范</td><td class="td-rule">全文中""（U+201C/D），禁英""（U+0022）</td><td>2026/6/20</td></tr>
+      <tr><td>文章期刊</td><td class="td-rule">经济/工商管理类顶刊，禁法学类</td><td>2026/6/20</td></tr>
+      <tr><td>文章时效</td><td class="td-rule">7天内在线发表/上线通知</td><td>2026/6/20</td></tr>
+    </table>
+  </div>
+
+  <!-- ===== FOOTER ===== -->
+  <div class="footer">
+    <span style="color:var(--cyan)">◆</span> REPORT AUTOMATION PIPELINE v3.0 &nbsp;·&nbsp; Python + Word COM &nbsp;·&nbsp; GB/T 7714 &nbsp;·&nbsp; .docx Output &nbsp;<span style="color:var(--cyan)">◆</span><br>
+    <span style="font-size:10px;color:var(--text-dim)">BUILD: 2026-06-20 &nbsp;|&nbsp; STATUS: OPERATIONAL</span>
+  </div>
+
+</div>
+
+</body>
+</html>

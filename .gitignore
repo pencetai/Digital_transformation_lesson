@@ -1,0 +1,19 @@
+# Binary templates & outputs
+*.doc
+*.docx
+
+# Draft files (intermediate work)
+*草稿*.txt
+
+# Extracted source material
+周报*.txt
+
+# Debug artifacts
+page-snapshot.txt
+styles_debug.txt
+.playwright-mcp/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
